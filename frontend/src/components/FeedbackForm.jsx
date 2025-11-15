@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import { useForm } from "react-hook-form";
+import { useForm, Controller } from "react-hook-form";
 
 export default function FeedbackForm({ apiUrl, onSuccess }) {
   const [selectedRating, setSelectedRating] = useState(5);
@@ -11,6 +11,7 @@ export default function FeedbackForm({ apiUrl, onSuccess }) {
     handleSubmit,
     reset,
     setValue,
+    control,
     formState: { errors, isSubmitting }
   } = useForm({
     defaultValues: {
@@ -34,15 +35,10 @@ export default function FeedbackForm({ apiUrl, onSuccess }) {
 
   const onSubmit = async (data) => {
     try {
-      // Ensure rating is a number
       const submitData = {
         ...data,
         rating: Number(data.rating) || 5
       };
-      
-      console.log('Submitting feedback to:', `${apiUrl}/api/feedback`);
-      console.log('Data:', submitData);
-      console.log('Form validation errors:', errors);
       
       const res = await fetch(`${apiUrl}/api/feedback`, {
         method: "POST",
@@ -50,22 +46,16 @@ export default function FeedbackForm({ apiUrl, onSuccess }) {
         body: JSON.stringify(submitData)
       });
 
-      console.log('Response status:', res.status);
-      
-      // Try to parse JSON, but handle non-JSON responses
       let json;
       const text = await res.text();
       try {
         json = JSON.parse(text);
       } catch (e) {
-        console.error('Failed to parse response as JSON:', text);
         throw new Error(`Server error: ${res.status} ${res.statusText}`);
       }
 
       if (!res.ok) {
-        console.error('Error response:', json);
         const errorMsg = json.error || `Failed to submit: ${res.status} ${res.statusText}`;
-        alert(`Error: ${errorMsg}\n\nAPI URL: ${apiUrl}\n\nCheck browser console for details.`);
         showNotif('error');
         return;
       }
@@ -76,9 +66,6 @@ export default function FeedbackForm({ apiUrl, onSuccess }) {
       showNotif('success');
       if (onSuccess) onSuccess();
     } catch (err) {
-      console.error('Network or other error:', err);
-      const errorMsg = err.message || 'Network error. Please check if the backend is running and accessible.';
-      alert(`Error: ${errorMsg}\n\nAPI URL: ${apiUrl}\n\nCheck browser console for details.`);
       showNotif('error');
     }
   };
@@ -136,27 +123,44 @@ export default function FeedbackForm({ apiUrl, onSuccess }) {
           <label>Rating *</label>
           <div className="rating-input">
             <div className="star-selector">
-              {[5, 4, 3, 2, 1].map((rating) => (
-                <React.Fragment key={rating}>
-                  <input
-                    type="radio"
-                    id={`rating-${rating}`}
-                    value={rating}
-                    {...register("rating", { 
-                      required: true,
-                      valueAsNumber: true
-                    })}
-                    onChange={() => handleRatingChange(rating)}
-                    disabled={isSubmitting}
-                  />
-                  <label htmlFor={`rating-${rating}`}>★</label>
-                </React.Fragment>
-              ))}
+              <Controller
+                name="rating"
+                control={control}
+                rules={{ required: "Rating is required" }}
+                render={({ field }) => (
+                  <>
+                    {[5, 4, 3, 2, 1].map((rating) => (
+                      <React.Fragment key={rating}>
+                        <input
+                          type="radio"
+                          id={`rating-${rating}`}
+                          value={rating}
+                          checked={field.value === rating}
+                          onChange={(e) => {
+                            const value = Number(e.target.value);
+                            field.onChange(value);
+                            handleRatingChange(value);
+                          }}
+                          onBlur={field.onBlur}
+                          disabled={isSubmitting}
+                        />
+                        <label htmlFor={`rating-${rating}`}>★</label>
+                      </React.Fragment>
+                    ))}
+                  </>
+                )}
+              />
             </div>
             <span style={{ color: 'var(--muted-light)', fontSize: '0.875rem' }}>
               {selectedRating} {selectedRating === 1 ? 'star' : 'stars'}
             </span>
           </div>
+          {errors.rating && (
+            <p className="error">
+              <span>⚠</span>
+              {errors.rating.message || "Rating is required"}
+            </p>
+          )}
 
           {/* MESSAGE */}
           <label htmlFor="message">Message *</label>
@@ -174,7 +178,11 @@ export default function FeedbackForm({ apiUrl, onSuccess }) {
             </p>
           )}
 
-          <button type="submit" disabled={isSubmitting} className="success">
+          <button 
+            type="submit" 
+            disabled={isSubmitting} 
+            className="success"
+          >
             {isSubmitting ? (
               <>
                 <span className="loading"></span>
